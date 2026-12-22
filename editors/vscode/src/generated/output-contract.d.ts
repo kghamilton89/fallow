@@ -3862,6 +3862,10 @@ export type MutantCauseWanted = ("true-condition" | "false-condition" | "differe
  */
 export type MutationTypecheckSkipReason = ("no-project" | "not-type-checked" | "source-changed" | "file-missing" | "unsupported-file")
 /**
+ * Which mutants `fallow mutation` type-checks.
+ */
+export type TypecheckMode = ("off" | "survivors" | "all")
+/**
  * What a recheck shows for one mutant of the earlier report.
  */
 export type MutationRecheckOutcome = ("killed" | "survived" | "no_coverage" | "tests_fail_on_original" | "unsettled")
@@ -26810,7 +26814,7 @@ files: MutationPlanFile[]
  */
 verdicts?: (MutationVerdictJoin | null)
 /**
- * The type check of the survivors. Absent when the run did not check
+ * The type check of the mutants. Absent when the run did not check
  * them (`--typecheck` not set).
  */
 typecheck?: (MutationTypecheckOutput | null)
@@ -27950,7 +27954,8 @@ export interface MutationRunFinding {
  * A stable kebab-case code: `cache-write-failed`,
  * `duplicate-test-ids`, `journal-write-failed`,
  * `reach-selection-violation`, `runtime-error`, `skipped-tests`,
- * `static-map-miss`, `test-files-not-discovered`, `typecheck-failed`,
+ * `static-map-miss`, `test-files-not-discovered`,
+ * `typecheck-before-tests-failed`, `typecheck-failed`,
  * `worktree-changed` or `worktree-check-failed`.
  */
 code: string
@@ -27986,7 +27991,8 @@ setup_ms: number
  */
 dry_run_ms: number
 /**
- * The mutant runs.
+ * The mutant runs. The type check before the tests
+ * (`--typecheck=all`) counts in `typecheck_ms` only.
  */
 mutants_ms: number
 /**
@@ -28007,8 +28013,8 @@ retry_wide_worker_ms: number
  */
 overlay_ms?: number
 /**
- * The type check of the survivors. Zero when the run did not check
- * them.
+ * The type check of the mutants, before and after their tests. Zero
+ * when the run did not check them.
  */
 typecheck_ms: number
 }
@@ -28059,7 +28065,10 @@ deferred: string[]
 unmatched: string[]
 }
 /**
- * The type check of the survivors (`--typecheck`).
+ * The type check of the mutants (`--typecheck`).
+ *
+ * The counts of the check after the tests and of the check before the tests
+ * (`--typecheck=all`) are separate: no mutant is in both.
  */
 export interface MutationTypecheckOutput {
 /**
@@ -28069,7 +28078,8 @@ export interface MutationTypecheckOutput {
  */
 completed: boolean
 /**
- * The survivors that the type check received.
+ * The survivors that the type check received after their tests. A
+ * survivor with a result from before its tests is not in it.
  */
 survivors: number
 /**
@@ -28091,6 +28101,33 @@ hinted?: number
  * The survivors that the checker did not check, by reason.
  */
 skipped?: MutationTypecheckSkip[]
+/**
+ * Which mutants the run type-checks: `survivors` or `all`. Never `off`,
+ * because a run without the type check has no `typecheck` object.
+ */
+mode?: (TypecheckMode | null)
+/**
+ * The mutants that the checker checked before their tests. Present only
+ * in the `all` mode, as are the next three fields.
+ */
+prechecked?: (number | null)
+/**
+ * The `prechecked` mutants that do not type-check. They have the status
+ * `compile_error` and ran no test.
+ */
+compile_errors_before_tests?: (number | null)
+/**
+ * The mutants without a result from before their tests: the checker
+ * cannot check the file, the check failed, or the time budget ended.
+ * They ran their tests, and the survivors among them got the check after
+ * the tests.
+ */
+unchecked_before_tests?: (number | null)
+/**
+ * The wall time of the check before the tests, in milliseconds. It is
+ * part of `timings.typecheck_ms`.
+ */
+precheck_ms?: (number | null)
 }
 /**
  * The number of survivors with one skip reason.
