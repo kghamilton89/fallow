@@ -19,6 +19,7 @@
 
 mod authored;
 mod blocks;
+mod code_digest;
 mod collect;
 mod emit;
 mod exports;
@@ -42,6 +43,7 @@ use serde::Serialize;
 
 pub use authored::{AuthoredEdit, authored_mutant_id};
 pub use blocks::{ScriptBlock, ScriptRole, instrument_blocks};
+pub use code_digest::code_digest;
 pub use exports::export_containing;
 pub use id::IdEpoch;
 pub use operator::{MutantPolicy, Operator, OperatorTier};

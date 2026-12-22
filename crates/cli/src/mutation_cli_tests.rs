@@ -1295,6 +1295,7 @@ fn the_header_distinguishes_executed_cached_and_neutral_runs() {
         dry_run_miss_reasons: std::collections::BTreeMap::new(),
         dry_run_stored: 1,
         not_keyed: Vec::new(),
+        source_key: None,
         reach_selection: None,
         test_run: None,
     });
@@ -1318,6 +1319,7 @@ fn the_header_distinguishes_executed_cached_and_neutral_runs() {
         dry_run_miss_reasons: std::collections::BTreeMap::new(),
         dry_run_stored: 0,
         not_keyed: Vec::new(),
+        source_key: None,
         reach_selection: None,
         test_run: None,
     });
@@ -1344,6 +1346,7 @@ fn the_header_distinguishes_executed_cached_and_neutral_runs() {
         dry_run_miss_reasons: std::collections::BTreeMap::new(),
         dry_run_stored: 0,
         not_keyed: Vec::new(),
+        source_key: None,
         reach_selection: None,
         test_run: None,
     });
@@ -1379,6 +1382,7 @@ fn the_header_handles_mixed_recheck_and_authored_provenance() {
         dry_run_miss_reasons: std::collections::BTreeMap::new(),
         dry_run_stored: 0,
         not_keyed: Vec::new(),
+        source_key: None,
         reach_selection: None,
         test_run: None,
     };
@@ -1659,6 +1663,7 @@ fn cached_results_get_one_line_with_the_opt_out() {
         dry_run_miss_reasons: std::collections::BTreeMap::new(),
         dry_run_stored: 1,
         not_keyed: vec!["dynamic-imports".to_owned(), "file-reads".to_owned()],
+        source_key: None,
         reach_selection: None,
         test_run: None,
     });
@@ -1672,6 +1677,7 @@ fn cached_results_get_one_line_with_the_opt_out() {
         dry_run_miss_reasons: std::collections::BTreeMap::new(),
         dry_run_stored: 0,
         not_keyed: vec!["dynamic-imports".to_owned(), "file-reads".to_owned()],
+        source_key: None,
         reach_selection: None,
         test_run: None,
     });
@@ -1690,6 +1696,7 @@ fn cached_results_get_one_line_with_the_opt_out() {
         dry_run_miss_reasons: std::collections::BTreeMap::new(),
         dry_run_stored: 0,
         not_keyed: vec!["dynamic-imports".to_owned(), "file-reads".to_owned()],
+        source_key: None,
         reach_selection: None,
         test_run: None,
     });
@@ -1708,6 +1715,7 @@ fn cached_results_get_one_line_with_the_opt_out() {
         dry_run_miss_reasons: std::collections::BTreeMap::new(),
         dry_run_stored: 0,
         not_keyed: vec!["dynamic-imports".to_owned(), "file-reads".to_owned()],
+        source_key: None,
         reach_selection: None,
         test_run: None,
     });

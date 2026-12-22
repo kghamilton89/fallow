@@ -38004,6 +38004,17 @@
           },
           "description": "The test inputs that the cache key does not cover: modules that a\ntest loads through a dynamic import that the module graph does not\nresolve (`dynamic-imports`), and files that a test reads\n(`file-reads`). A change to them does not invalidate a cached result."
         },
+        "source_key": {
+          "anyOf": [
+            {
+              "$ref": "#/definitions/MutationSourceKey"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "The value `code` when the run has the config key `mutation.cacheKey`\nwith `code`: the keys then leave out plain comments and layout of the\nsource files that a test reaches. Absent for the default, where the\nkeys hash the content of each file."
+        },
         "reach_selection": {
           "anyOf": [
             {
@@ -53731,6 +53742,16 @@
       ],
       "title": "fallow telemetry enable|disable --format json",
       "description": "The report of `fallow telemetry enable` and `disable`."
+    },
+    "MutationSourceKey": {
+      "oneOf": [
+        {
+          "type": "string",
+          "const": "code",
+          "description": "The code of a JavaScript or TypeScript file, without plain comments\nand layout."
+        }
+      ],
+      "description": "The part of a source file that the cache keys of a run hash."
     },
     "FindingLocation": {
       "type": "object",
