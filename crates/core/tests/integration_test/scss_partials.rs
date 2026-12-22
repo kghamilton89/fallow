@@ -401,3 +401,90 @@ fn sass_package_prefixes_credit_the_package() {
         }
     }
 }
+
+/// A stylesheet reads the Sass names of a workspace package without a link in
+/// `node_modules`. A script and a plain CSS file do not.
+#[test]
+fn sass_partials_of_an_uninstalled_workspace_package_resolve() {
+    for (package, manifest, importer, resolves) in [
+        ("@acme/styles", "", "src/a.scss", true),
+        ("@acme/styles", "", "src/A.vue", true),
+        (
+            "@acme/styles",
+            r#","exports":{"./plain":"./plain.scss"}"#,
+            "src/a.scss",
+            true,
+        ),
+        ("styles", "", "src/a.scss", true),
+        ("@acme/styles", "", "src/a.css", false),
+        ("@acme/styles", "", "src/a.ts", false),
+    ] {
+        let name = format!("{package}{manifest} {importer}");
+        let project = tempfile::tempdir().expect("project");
+        let root = project.path();
+        let write = |path: &str, contents: &str| {
+            let path = root.join(path);
+            std::fs::create_dir_all(path.parent().expect("parent")).expect("directory");
+            std::fs::write(path, contents).expect("file");
+        };
+        write(
+            "package.json",
+            &format!(
+                r#"{{"name":"app","main":"src/index.ts","workspaces":["packages/*"],"dependencies":{{"{package}":"workspace:*"}}}}"#
+            ),
+        );
+        write(
+            "packages/styles/package.json",
+            &format!(r#"{{"name":"{package}"{manifest}}}"#),
+        );
+        for file in [
+            "_theme.scss",
+            "grid/_index.scss",
+            "_unused.scss",
+            "theme.ts",
+        ] {
+            write(&format!("packages/styles/{file}"), "\n");
+        }
+        let rules =
+            |keyword: &str| format!("{keyword} '{package}/theme';\n{keyword} '{package}/grid';\n");
+        write(
+            importer,
+            &match importer {
+                "src/A.vue" => format!("<style lang=\"scss\">\n{}</style>\n", rules("@use")),
+                "src/a.scss" => rules("@use"),
+                _ => rules(if importer == "src/a.css" {
+                    "@import"
+                } else {
+                    "import"
+                }),
+            },
+        );
+        let file = importer.trim_start_matches("src/").trim_end_matches(".ts");
+        write("src/index.ts", &format!("import './{file}';\n"));
+
+        let results = crate::run(&create_config(root.to_path_buf())).expect("analysis");
+
+        let unused: Vec<String> = results
+            .unused_files
+            .iter()
+            .filter_map(|issue| {
+                let path = issue.file.path.strip_prefix(root).ok()?;
+                Some(path.to_string_lossy().replace('\\', "/"))
+            })
+            .collect();
+        let is_unused = |path: &str| unused.iter().any(|unused| unused == path);
+        assert!(
+            is_unused("packages/styles/_unused.scss"),
+            "{name}: {unused:?}"
+        );
+        for partial in ["_theme.scss", "grid/_index.scss"] {
+            assert_eq!(
+                is_unused(&format!("packages/styles/{partial}")),
+                !resolves,
+                "{name}: {unused:?}"
+            );
+        }
+        assert_eq!(results.unresolved_imports.is_empty(), resolves, "{name}");
+        assert!(results.unused_dependencies.is_empty(), "{name}");
+    }
+}

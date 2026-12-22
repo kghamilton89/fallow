@@ -52,6 +52,7 @@ use super::types::{CanonicalizeCache, DenoImportMapEntry, ResolveContext, Resolv
 use super::url_suffix::{resolve_failed_bare_query_specifier, strip_bare_query, strip_url_suffix};
 use super::workspace_alias::{
     resolve_failed_bare_package_specifier, try_aliased_workspace_package_fallback,
+    try_unscoped_sass_workspace_fallback,
 };
 use crate::read_trace::{Resolver, TracedPath};
 
@@ -670,7 +671,7 @@ fn resolve_tsconfig_alias_candidate(
 }
 
 /// Try the SCSS-specific resolution fallbacks in order: local partial,
-/// framework-supplied include paths, and `node_modules/`.
+/// framework-supplied include paths, workspace packages, and `node_modules/`.
 ///
 /// Applies when the importer is a `.scss` / `.sass` file OR the import
 /// originated from an SFC `<style lang="scss">` block (`from_style = true`).
@@ -692,16 +693,11 @@ fn try_scss_fallbacks(
     if !is_scss_importer && !from_style {
         return None;
     }
-    if let Some(result) = try_css_extension_fallback(ctx, from_file, specifier) {
-        return Some(result);
-    }
-    if let Some(result) = try_scss_partial_fallback(ctx, from_file, specifier) {
-        return Some(result);
-    }
-    if let Some(result) = try_scss_include_path_fallback(ctx, from_file, specifier, from_style) {
-        return Some(result);
-    }
-    try_scss_node_modules_fallback(ctx, from_file, specifier, from_style)
+    try_css_extension_fallback(ctx, from_file, specifier)
+        .or_else(|| try_scss_partial_fallback(ctx, from_file, specifier))
+        .or_else(|| try_scss_include_path_fallback(ctx, from_file, specifier, from_style))
+        .or_else(|| try_unscoped_sass_workspace_fallback(ctx, from_file, specifier))
+        .or_else(|| try_scss_node_modules_fallback(ctx, from_file, specifier, from_style))
 }
 
 pub(super) fn is_style_file(path: &Path) -> bool {

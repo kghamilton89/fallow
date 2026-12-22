@@ -35,7 +35,7 @@ use alias_resolve::{AliasResolveState, resolve_alias_pairs_kinded};
 mod path_helper;
 use path_helper::local_helper_call_path;
 #[cfg(test)]
-pub(crate) use path_helper::take_helper_lookups;
+pub(crate) use path_helper::take_helper_index_builds;
 #[path = "config_parser_visitors.rs"]
 mod visitors;
 pub(crate) use visitors::{
@@ -1180,9 +1180,9 @@ fn scoped_string(expr: &Expression, scope: PathScope<'_>) -> Option<String> {
 fn call_expression_to_path_string(call: &CallExpression, scope: PathScope<'_>) -> Option<String> {
     if let PathScope::Program(program) = scope
         && let Expression::Identifier(id) = &call.callee
-        && let Some(path) = local_helper_call_path(program, &id.name, call)
+        && let Some(path) = local_helper_call_path(program, &id.name, call).break_value()
     {
-        return Some(path);
+        return path;
     }
 
     if matches!(&call.callee, Expression::Identifier(id) if id.name == "fileURLToPath") {

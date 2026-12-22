@@ -15,9 +15,10 @@
 use std::path::Path;
 
 use super::base_url_directory::names_undeclared_base_url_directory;
+use super::css_style_subpath::is_plain_css_file;
 use super::fallbacks::{
-    nearest_package_manifest, try_workspace_package_exports_fallback,
-    try_workspace_package_fallback,
+    find_scss_in_workspace_package, nearest_package_manifest,
+    try_workspace_package_exports_fallback, try_workspace_package_fallback,
 };
 use super::path_info::extract_package_name;
 use super::semver_range::{is_wildcard_range, npm_semver_range_matches};
@@ -100,7 +101,7 @@ fn workspace_fallback_through_alias(
     let Some(aliased) = aliased else {
         return match target_kind {
             PackageTargetKind::Workspace => {
-                try_workspace_package_fallback(ctx, specifier, style_context)
+                resolve_in_workspace_package(ctx, from_file, specifier, style_context)
             }
             PackageTargetKind::SelfShadowedRegistry => {
                 nearest_package_manifest(ctx.package_manifests, from_file).and_then(|manifest| {
@@ -111,7 +112,7 @@ fn workspace_fallback_through_alias(
         };
     };
     let alias = extract_package_name(specifier);
-    let result = try_workspace_package_fallback(ctx, aliased, style_context)?;
+    let result = resolve_in_workspace_package(ctx, from_file, aliased, style_context)?;
     Some(match result {
         ResolveResult::InternalPackageModule { file_id, .. } => {
             ResolveResult::InternalPackageModule {
@@ -129,6 +130,51 @@ fn workspace_fallback_through_alias(
         ResolveResult::CommonJsNpmPackage(_) => ResolveResult::CommonJsNpmPackage(alias),
         other => other,
     })
+}
+
+/// [`try_workspace_package_fallback`], with the Sass partial and directory
+/// index names for a stylesheet that is not plain CSS.
+///
+/// Without an `exports` map, the Sass names go first: `button` then means
+/// `_button.scss`, not a `button.tsx` next to it.
+fn resolve_in_workspace_package(
+    ctx: &ResolveContext<'_>,
+    from_file: &Path,
+    specifier: &str,
+    style_context: bool,
+) -> Option<ResolveResult> {
+    let package = || try_workspace_package_fallback(ctx, specifier, style_context);
+    if !style_context || is_plain_css_file(from_file) {
+        return package();
+    }
+    let sass = || find_scss_in_workspace_package(ctx, specifier);
+    if ctx
+        .package_manifests
+        .manifests_named(&extract_package_name(specifier))
+        .any(|manifest| manifest.package_json.exports.is_some())
+    {
+        package().or_else(sass)
+    } else {
+        sass().or_else(package)
+    }
+}
+
+/// Resolve a Sass import of an unscoped workspace package.
+///
+/// The extractor writes the bare `styles/theme` as `./styles/theme`, so it
+/// does not reach the bare package fallbacks. A scoped name stays bare.
+pub(super) fn try_unscoped_sass_workspace_fallback(
+    ctx: &ResolveContext<'_>,
+    from_file: &Path,
+    specifier: &str,
+) -> Option<ResolveResult> {
+    let bare = specifier.strip_prefix("./")?;
+    let targets_workspace = aliased_specifier(ctx, from_file, bare).is_none()
+        && classify_package_target(ctx, from_file, &extract_package_name(bare))
+            == PackageTargetKind::Workspace;
+    targets_workspace
+        .then(|| find_scss_in_workspace_package(ctx, bare))
+        .flatten()
 }
 
 /// Classify a bare package specifier that the resolver and the earlier

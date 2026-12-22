@@ -42,6 +42,7 @@ pub(super) use path_aliases::{
 };
 pub(super) use pnpm_store::{pnpm_workspace_direct_path, try_pnpm_workspace_fallback};
 pub(super) use relative_package_root::try_relative_package_root_source_fallback;
+pub(super) use scss_paths::find_scss_in_workspace_package;
 use scss_paths::{find_scss_through_path_alias, lookup_scss_path};
 pub(super) use tsconfig_output::{
     try_canonical_source_fallbacks, try_relative_output_source_fallbacks,
@@ -221,8 +222,7 @@ fn find_scss_in_dir(include_dir: &Path, bare: &str, ctx: &ResolveContext<'_>) ->
     );
 
     let parent = bare_path.parent();
-    let stem_with_ext = bare_path.file_name()?.to_str()?;
-    let stem_without_ext = bare_path.file_stem().and_then(|s| s.to_str())?;
+    let file_name = bare_path.file_name()?.to_str()?;
 
     let build = |rel: &Path| -> std::path::PathBuf { include_dir.join(rel) };
     let join_with_parent = |name: &str| -> std::path::PathBuf {
@@ -244,17 +244,12 @@ fn find_scss_in_dir(include_dir: &Path, bare: &str, ctx: &ResolveContext<'_>) ->
         let direct = if ext.is_empty() {
             build(bare_path)
         } else {
-            join_with_parent(&format!("{stem_with_ext}{suffix}"))
+            join_with_parent(&format!("{file_name}{suffix}"))
         };
         if let Some(fid) = lookup_scss_path(&direct, ctx) {
             return Some(fid);
         }
-        let partial_name = if ext.is_empty() {
-            format!("_{stem_with_ext}")
-        } else {
-            format!("_{stem_without_ext}{suffix}")
-        };
-        let partial = join_with_parent(&partial_name);
+        let partial = join_with_parent(&format!("_{file_name}{suffix}"));
         if let Some(fid) = lookup_scss_path(&partial, ctx) {
             return Some(fid);
         }
