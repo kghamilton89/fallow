@@ -15,6 +15,7 @@ use rayon::prelude::*;
 use rustc_hash::{FxHashMap, FxHashSet};
 use sha2::{Digest, Sha256};
 
+use super::content_files::content_files;
 use super::layout::Layout;
 use super::manifest_import::imports_root_manifest;
 use super::reach::{ReachedFiles, TestReach};
@@ -360,12 +361,13 @@ pub(super) fn build_staged(
         &test_files,
         &overlay_file_test_files,
     );
-    let plan = MutationPlan {
+    let mut plan = MutationPlan {
         id_epoch: super::IdEpoch::CURRENT.0,
         probes: None,
         config_support_files,
         setup_support_files: support.setup,
         imports_root_manifest,
+        content_files: Vec::new(),
         files,
         counts: count(&mutants),
         mutants,
@@ -384,6 +386,7 @@ pub(super) fn build_staged(
         overlay_sources,
         overlay_file_test_files,
     };
+    plan.content_files = content_files(inputs, request, &context.runner_entries, &plan);
     Ok(StagedPlan {
         plan,
         probe_inputs,
