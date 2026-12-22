@@ -82,7 +82,7 @@ use rustc_hash::{FxHashMap, FxHashSet};
 
 use fallow_config::{AutoImportKind, AutoImportRule, JsxImportSourceRule};
 use fallow_types::discover::{DiscoveredFile, FileId};
-use fallow_types::extract::{ImportInfo, ImportedName, ModuleInfo, SemanticFact};
+use fallow_types::extract::{ImportInfo, ImportedName, ModuleInfo, SemanticFact, StyleImport};
 
 use crate::missed_probes::MissRecorder;
 use auto_imports::synthesize_auto_import_edges;
@@ -755,7 +755,7 @@ fn resolve_vitest_mock_operations(
                     ctx,
                     file_path,
                     &operation.source,
-                    false,
+                    StyleImport::None,
                 ),
             })
         })
@@ -835,7 +835,7 @@ fn collect_missing_export_targets(
             continue;
         };
         let from_style = match edge {
-            types::ResolvedSourceEdge::Import(import) => import.info.from_style,
+            types::ResolvedSourceEdge::Import(import) => import.info.style.loads_stylesheet(),
             types::ResolvedSourceEdge::ReExport(_) => false,
         };
         *style_by_specifier
@@ -958,7 +958,8 @@ fn resolve_augmentations(
         else {
             continue;
         };
-        let target = specifier::resolve_import_specifier(ctx, file_path, specifier, false);
+        let target =
+            specifier::resolve_import_specifier(ctx, file_path, specifier, StyleImport::None);
         let mut names: Vec<&str> = declared.iter().map(|name| &**name).collect();
         names.sort_unstable();
         names.dedup();

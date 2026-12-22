@@ -107,7 +107,7 @@ pub(super) fn try_scss_partial_fallback(
 /// importing `./Foo`, the standard resolver picks `Foo.vue` (the SFC itself!)
 /// before `Foo.scss` because `.vue` comes earlier in the extension list. SCSS
 /// imports must restrict resolution to CSS-family extensions to avoid this
-/// self-import collision. Only invoked when `from_style = true`. See issue #195.
+/// self-import collision. Only invoked for stylesheet imports. See issue #195.
 pub(super) fn try_css_extension_fallback(
     ctx: &ResolveContext<'_>,
     from_file: &Path,
@@ -165,11 +165,8 @@ fn try_resolve_scss(
 /// project.json) adds extra search paths that SCSS resolves against before
 /// falling back to node_modules. Bare `@use 'variables'` statements that were
 /// normalized to `./variables` at extraction time fail the usual file-local
-/// resolution, so when the importing file is `.scss`/`.sass` and the spec
-/// originated from such a bare specifier, we retry against each include path,
-/// applying the SCSS partial (`_variables`) and directory-index conventions.
-/// SFC `<style lang="scss">` imports pass `from_style = true` because their
-/// filesystem importer is `.vue` / `.svelte`, not `.scss` / `.sass`.
+/// resolution, so we retry a Sass import against each include path, applying
+/// the SCSS partial (`_variables`) and directory-index conventions.
 ///
 /// The specifier arrives with a `./` prefix because `normalize_css_import_path`
 /// rewrites bare extensionless SCSS specifiers to relative ones. We strip that
@@ -181,18 +178,11 @@ pub(super) fn try_scss_include_path_fallback(
     ctx: &ResolveContext<'_>,
     from_file: &Path,
     specifier: &str,
-    from_style: bool,
 ) -> Option<ResolveResult> {
     if ctx.scss_include_paths.is_empty()
         && ctx.path_aliases.is_empty()
         && ctx.scoped_path_aliases.is_empty()
     {
-        return None;
-    }
-    let is_scss_importer = from_file
-        .extension()
-        .is_some_and(|e| e == "scss" || e == "sass");
-    if !is_scss_importer && !from_style {
         return None;
     }
     if specifier.contains(':') {
@@ -293,15 +283,8 @@ pub(super) fn try_scss_node_modules_fallback(
     _ctx: &ResolveContext<'_>,
     from_file: &Path,
     specifier: &str,
-    from_style: bool,
 ) -> Option<ResolveResult> {
     if specifier.contains(':') {
-        return None;
-    }
-    let is_scss_importer = from_file
-        .extension()
-        .is_some_and(|e| e == "scss" || e == "sass");
-    if !is_scss_importer && !from_style {
         return None;
     }
     let bare = specifier.strip_prefix("./").unwrap_or(specifier);

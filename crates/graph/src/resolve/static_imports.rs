@@ -29,7 +29,7 @@ pub(super) fn resolve_static_imports(
     imports
         .iter()
         .filter_map(|imp| {
-            let target = resolve_import_specifier(ctx, file_path, &imp.source, imp.from_style);
+            let target = resolve_import_specifier(ctx, file_path, &imp.source, imp.style);
             if is_tailwind_self_import(ctx, file_path, imp, &target) {
                 return None;
             }

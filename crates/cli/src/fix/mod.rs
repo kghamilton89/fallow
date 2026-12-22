@@ -418,7 +418,7 @@ fn residual_skip_warnings(input: &FixJsonOutput<'_>, catalog_skipped: usize) -> 
             prefix: "Kept ",
             singular: "declared package",
             plural: "declared packages",
-            suffix: " that a file this run did not fully read or a package script may still need (run with --format json for the reason of each entry).",
+            suffix: " that a partly read file or a package script may still need. Run with `--format json` for the reason of each entry.",
         },
         SkipWarning {
             count: input.skipped_low_confidence_members,

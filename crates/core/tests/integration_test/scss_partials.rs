@@ -488,3 +488,71 @@ fn sass_partials_of_an_uninstalled_workspace_package_resolve() {
         assert!(results.unused_dependencies.is_empty(), "{name}");
     }
 }
+
+/// Only a Sass import reads the Sass names of a workspace package. An `@plugin`
+/// loads a script, and a plain `<style>` block is CSS.
+#[test]
+fn plugin_and_plain_style_imports_do_not_use_sass_partials() {
+    for (importer, source, loads_script) in [
+        (
+            "A.vue",
+            "<style>\n@plugin \"@acme/styles/theme\";\n</style>\n",
+            true,
+        ),
+        (
+            "A.vue",
+            "<style lang=\"scss\">\n@plugin \"@acme/styles/theme\";\n</style>\n",
+            true,
+        ),
+        ("a.scss", "@plugin \"@acme/styles/theme\";\n", true),
+        (
+            "A.vue",
+            "<style>\n@import \"@acme/styles/grid\";\n</style>\n",
+            false,
+        ),
+    ] {
+        let project = tempfile::tempdir().expect("project");
+        let root = project.path();
+        for (path, contents) in [
+            (
+                "package.json",
+                r#"{"name":"app","main":"src/index.ts","workspaces":["packages/*"],"dependencies":{"@acme/styles":"workspace:*"}}"#,
+            ),
+            ("src/index.ts", &format!("import './{importer}';\n")),
+            (&format!("src/{importer}"), source),
+            ("packages/styles/package.json", r#"{"name":"@acme/styles"}"#),
+            ("packages/styles/_theme.scss", "\n"),
+            ("packages/styles/_grid.scss", "\n"),
+            ("packages/styles/src/theme.ts", "export default {};\n"),
+        ] {
+            let path = root.join(path);
+            std::fs::create_dir_all(path.parent().expect("parent")).expect("directory");
+            std::fs::write(path, contents).expect("file");
+        }
+
+        let results = crate::run(&create_config(root.to_path_buf())).expect("analysis");
+
+        let is_unused = |path: &str| {
+            results
+                .unused_files
+                .iter()
+                .any(|issue| issue.file.path == root.join(path))
+        };
+        for partial in ["_theme.scss", "_grid.scss"] {
+            assert!(
+                is_unused(&format!("packages/styles/{partial}")),
+                "{source}: {partial}"
+            );
+        }
+        assert_eq!(
+            !is_unused("packages/styles/src/theme.ts"),
+            loads_script,
+            "{source}"
+        );
+        assert_eq!(
+            results.unresolved_imports.is_empty(),
+            loads_script,
+            "{source}"
+        );
+    }
+}

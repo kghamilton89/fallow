@@ -20,11 +20,12 @@ pub(super) fn is_process_cwd_call(call: &CallExpression<'_>) -> bool {
 /// A module-level path helper of one program.
 #[derive(Clone, Copy)]
 enum HelperEntry {
-    /// The helper has one value: item `item` of [`declared_helpers`] for the
-    /// statement at index `statement`.
+    /// The helper has one value. `statement` is its index in the program body.
+    /// `declarator` is its index in a variable declaration, and zero for a
+    /// function declaration.
     Stable {
         statement: usize,
-        item: usize,
+        declarator: usize,
     },
     Reassigned,
 }
@@ -72,10 +73,13 @@ pub(super) fn local_helper_call_path(
     call: &CallExpression,
 ) -> ControlFlow<Option<String>> {
     match find_helper(program, name) {
-        Some(HelperEntry::Stable { statement, item }) => program
+        Some(HelperEntry::Stable {
+            statement,
+            declarator,
+        }) => program
             .body
             .get(statement)
-            .and_then(|statement| declared_helpers(statement).into_iter().nth(item))
+            .and_then(|statement| declared_helper(statement, declarator))
             .and_then(|helper| helper.evaluate(call))
             .map_or(ControlFlow::Continue(()), |path| {
                 ControlFlow::Break(Some(path))
@@ -104,7 +108,10 @@ fn index_helpers(program: &Program<'_>) -> HelperIndex {
     let mut scoping = None;
     let mut index = HelperIndex::default();
     for (statement, node) in program.body.iter().enumerate() {
-        for (item, helper) in declared_helpers(node).iter().enumerate() {
+        for declarator in 0..declarator_count(node) {
+            let Some(helper) = declared_helper(node, declarator) else {
+                continue;
+            };
             let scoping = scoping.get_or_insert_with(|| {
                 SemanticBuilder::new()
                     .build(program)
@@ -112,7 +119,10 @@ fn index_helpers(program: &Program<'_>) -> HelperIndex {
                     .into_scoping()
             });
             let entry = if has_one_value(scoping, helper.id) {
-                HelperEntry::Stable { statement, item }
+                HelperEntry::Stable {
+                    statement,
+                    declarator,
+                }
             } else {
                 HelperEntry::Reassigned
             };
@@ -154,51 +164,76 @@ impl DeclaredHelper<'_> {
     }
 }
 
-/// The helpers that one top-level statement declares.
-fn declared_helpers<'a>(statement: &'a Statement<'a>) -> Vec<DeclaredHelper<'a>> {
+/// The function or variable declaration of a top-level statement, also when the
+/// statement exports it.
+enum TopLevelDeclaration<'a> {
+    Function(&'a Function<'a>),
+    Variables(&'a VariableDeclaration<'a>),
+}
+
+fn top_level_declaration<'a>(statement: &'a Statement<'a>) -> Option<TopLevelDeclaration<'a>> {
     match statement {
-        Statement::FunctionDeclaration(func) => declared_function(func),
-        Statement::VariableDeclaration(declaration) => declared_variables(declaration),
+        Statement::FunctionDeclaration(func) => Some(TopLevelDeclaration::Function(func)),
+        Statement::VariableDeclaration(variables) => {
+            Some(TopLevelDeclaration::Variables(variables))
+        }
         Statement::ExportDeclaration(export) => match &export.declaration {
-            Declaration::FunctionDeclaration(func) => declared_function(func),
-            Declaration::VariableDeclaration(declaration) => declared_variables(declaration),
-            _ => Vec::new(),
+            Declaration::FunctionDeclaration(func) => Some(TopLevelDeclaration::Function(func)),
+            Declaration::VariableDeclaration(variables) => {
+                Some(TopLevelDeclaration::Variables(variables))
+            }
+            _ => None,
         },
-        _ => Vec::new(),
+        _ => None,
     }
 }
 
-fn declared_function<'a>(func: &'a Function<'a>) -> Vec<DeclaredHelper<'a>> {
-    func.id
-        .as_ref()
-        .zip(function_helper_body(func))
-        .map(|(id, (param, body))| DeclaredHelper { id, param, body })
-        .into_iter()
-        .collect()
+/// The number of declarators of a top-level statement. A function declaration
+/// counts as one.
+fn declarator_count(statement: &Statement<'_>) -> usize {
+    match top_level_declaration(statement) {
+        Some(TopLevelDeclaration::Function(_)) => 1,
+        Some(TopLevelDeclaration::Variables(variables)) => variables.declarations.len(),
+        None => 0,
+    }
 }
 
-fn declared_variables<'a>(declaration: &'a VariableDeclaration<'a>) -> Vec<DeclaredHelper<'a>> {
-    declaration
-        .declarations
-        .iter()
-        .filter_map(|declarator| {
-            let BindingPattern::BindingIdentifier(id) = &declarator.id else {
-                return None;
+/// The helper that declarator `declarator` of a top-level statement declares.
+fn declared_helper<'a>(
+    statement: &'a Statement<'a>,
+    declarator: usize,
+) -> Option<DeclaredHelper<'a>> {
+    match top_level_declaration(statement)? {
+        TopLevelDeclaration::Function(func) => {
+            let (param, body) = function_helper_body(func)?;
+            Some(DeclaredHelper {
+                id: func.id.as_ref()?,
+                param,
+                body,
+            })
+        }
+        TopLevelDeclaration::Variables(variables) => {
+            variable_helper(variables.declarations.get(declarator)?)
+        }
+    }
+}
+
+fn variable_helper<'a>(declarator: &'a VariableDeclarator<'a>) -> Option<DeclaredHelper<'a>> {
+    let BindingPattern::BindingIdentifier(id) = &declarator.id else {
+        return None;
+    };
+    let (param, body) = match declarator.init.as_ref()?.without_parentheses() {
+        Expression::ArrowFunctionExpression(arrow) => {
+            let body = match &arrow.body {
+                ArrowFunctionBody::FunctionBody(body) => single_returned_expression(body)?,
+                body => body.as_expression()?,
             };
-            let (param, body) = match declarator.init.as_ref()?.without_parentheses() {
-                Expression::ArrowFunctionExpression(arrow) => {
-                    let body = match &arrow.body {
-                        ArrowFunctionBody::FunctionBody(body) => single_returned_expression(body)?,
-                        body => body.as_expression()?,
-                    };
-                    (single_simple_param(&arrow.params)?, body)
-                }
-                Expression::FunctionExpression(func) => function_helper_body(func)?,
-                _ => return None,
-            };
-            Some(DeclaredHelper { id, param, body })
-        })
-        .collect()
+            (single_simple_param(&arrow.params)?, body)
+        }
+        Expression::FunctionExpression(func) => function_helper_body(func)?,
+        _ => return None,
+    };
+    Some(DeclaredHelper { id, param, body })
 }
 
 fn function_helper_body<'a>(func: &'a Function<'a>) -> Option<(&'a str, &'a Expression<'a>)> {
